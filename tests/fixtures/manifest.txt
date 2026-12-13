@@ -1,0 +1,16 @@
+speech_16k 16000 1 1 1 1 3 0.02 180 300 37120 applied 72 78 35 0
+short_quiet_a 16000 0 1 1 1 3 0.02 180 300 161 applied 0 1 0 1
+short_quiet_b 16000 0 1 1 1 3 0.02 180 300 2401 applied 0 6 0 1
+exhaust_hangover 16000 0 1 1 1 3 0.02 180 300 2401 applied 0 6 0 1
+expired_hangover 16000 0 1 1 1 3 0.02 180 300 0 applied 0 6 0 0
+speech_24k_tie 24000 1 1 1 1 3 0.02 180 300 37120 applied 67 78 53 0
+digital_silence 24000 0 1 1 1 3 0.02 180 300 0 digital_silence 0 0 0 0
+quiet_after_silence 24000 0 1 1 1 3 0.02 180 300 0 applied 0 2 0 0
+speech_44100 44100 1 1 2 1 3 0.02 180 300 12380 applied 16 26 12 0
+speech_8k 8000 1 1 0 1 3 0.02 180 300 22042 applied 46 46 46 0
+speech_32k_tight_gate 32000 1 1 3 1 3 0.99 180 300 0 applied 10 21 10 0
+long_48k 48000 1 1 1 6 3 0.02 180 300 222720 applied 424 464 70 0
+bypass_rounding 32000 1 0 1 1 3 0.02 180 300 2 disabled 0 0 0 0
+bypass_empty 16000 1 0 1 1 3 0.02 180 300 0 disabled 0 0 0 0
+bypass_upsample 8000 1 0 1 1 3 0.02 180 300 10 disabled 0 0 0 0
+empty 16000 1 1 1 1 3 0.02 180 300 0 digital_silence 0 0 0 0
