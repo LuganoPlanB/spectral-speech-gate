@@ -1,8 +1,8 @@
 # Spectral Speech Gate
 
-A standalone C++20 library for the audio preprocessing in `local-ai-transcribe`.
-It accepts decoded mono float samples at the source rate and returns mono float
-samples at 16 kHz, or an empty buffer if the window should be skipped.
+A standalone C++20 library for speech preprocessing. It accepts decoded mono
+float samples at the source rate and returns mono float samples at 16 kHz, or an
+empty buffer if the window should be skipped.
 
 The pipeline sanitizes nonfinite samples, applies the default nonstationary
 spectral gate from `noisereduce` 3.0.3, and runs WebRTC VAD over the original
@@ -50,9 +50,8 @@ estimates and attenuates background noise.
 ## Reference fixtures
 
 `tests/fixtures` contains little-endian float32 inputs and outputs generated
-by the original Python code at commit
-`3e86d0db23a8f42580f4ea04369cd675ec6446da` using Python 3.11 and
-the versions in `tests/reference-requirements.txt`. The cases use synthetic
+by the Python reference using Python 3.11 and the versions in
+`tests/reference-requirements.txt`. The cases use synthetic
 speech and seeded noise and cover source rates from 8 to 48 kHz, partial
 frames, a 600,000-sample denoiser boundary, digital silence, hangover,
 nonfinite input, gating overrides, and bypass. The native test checks the
@@ -65,13 +64,13 @@ on pushes, pull requests, and manual runs. Both Linux jobs use the committed
 reference fixtures. One builds with GCC in Release mode and the other builds
 with Clang and AddressSanitizer.
 
-To regenerate fixtures, use the reference revision in a sibling checkout.
-Python is used for regeneration and is unnecessary for running the tests.
+To regenerate fixtures, supply the path to a compatible Python preprocessing
+module. The native tests run directly against the committed fixtures.
 
 ```sh
 python3.11 -m venv .venv
 .venv/bin/python -m pip install -r tests/reference-requirements.txt
-.venv/bin/python tests/generate_fixtures.py ../local-ai-transcribe
+.venv/bin/python tests/generate_fixtures.py /path/to/audio_processing.py
 ```
 
 The bundled speech seed was generated with FFmpeg's Flite filter using the

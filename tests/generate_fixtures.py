@@ -14,8 +14,7 @@ import numpy as np
 FIXTURES = Path(__file__).parent / "fixtures"
 
 
-def load_reference(repo):
-    source = repo / "local_ai/slices/voice/shared/audio_processing.py"
+def load_reference(source):
     spec = importlib.util.spec_from_file_location("audio_reference", source)
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
@@ -25,7 +24,7 @@ def load_reference(repo):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("reference_repo", type=Path)
+    parser.add_argument("reference_module", type=Path, help="Path to the Python preprocessing module")
     args = parser.parse_args()
     for requirement in (FIXTURES.parent / "reference-requirements.txt").read_text().splitlines():
         name, version = requirement.split("==")
@@ -33,7 +32,7 @@ def main():
         if installed != version:
             parser.error(f"{name} must be {version}, found {installed}")
 
-    reference = load_reference(args.reference_repo)
+    reference = load_reference(args.reference_module)
     seed = np.fromfile(FIXTURES / "speech_seed.f32", dtype="<f4")
     rng = np.random.default_rng(1284)
     lines = []
