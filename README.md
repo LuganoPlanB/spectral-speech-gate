@@ -1,20 +1,19 @@
 # Spectral Speech Gate
 
-A standalone C++20 library for speech preprocessing. It accepts decoded mono
-float samples at the source rate and returns mono float samples at 16 kHz, or an
-empty buffer if the window should be skipped.
+A standalone C++20 library that prepares speech audio for transcription. It
+takes decoded mono float samples at the source rate and returns mono float
+samples at 16 kHz. An empty buffer means the window was skipped.
 
-The pipeline sanitizes nonfinite samples, applies the default nonstationary
-spectral gate from `noisereduce` 3.0.3, and runs WebRTC VAD over the original
-and reduced audio in that order. It retains the detector and hangover state
-between windows. The final linear resampler runs after that decision.
-The result includes the VAD counters and denoising status.
+The library replaces nonfinite samples, then uses a nonstationary spectral
+gate based on the `noisereduce` 3.0.3 defaults to estimate and reduce background
+noise. It runs WebRTC voice activity detection (VAD) on the original audio
+first and the denoised audio second. It resamples kept windows to 16 kHz using
+linear interpolation. Each result includes the VAD counters and denoising status.
 
-Callers supply decoded audio and keep its media timestamps. Keep one
-`Preprocessor` per file and feed windows in order, at most 30 seconds each.
-Start a fresh instance when moving to the next file. Pass `false` to the
-constructor for the Python switch that bypasses denoising and VAD while
-keeping sample sanitation and resampling.
+Use one `Preprocessor` per file and pass windows in order, at most 30 seconds
+each. The instance carries VAD and hangover state across windows. Construct it
+with `false` to skip denoising and VAD while still replacing nonfinite samples
+and resampling.
 
 ## Build and test
 
@@ -29,7 +28,7 @@ cmake --build build --config Release
 ctest --test-dir build -C Release --output-on-failure
 ```
 
-In another CMake project, add this directory with `add_subdirectory()` and
+To use the library in another CMake project, call `add_subdirectory()` and
 link `spectral_speech_gate::spectral_speech_gate`. Set `BUILD_TESTING=OFF`
 for a library-only build.
 
@@ -44,27 +43,25 @@ void process_decoded_audio(std::span<const float> mono, int rate,
 }
 ```
 
-The API starts at the decoded mono window boundary. Container decoding,
-channel mixing, inference, and transcript filtering are handled by the
-caller. WebRTC speech detection classifies speech activity. The spectral gate
-estimates and attenuates background noise.
+The caller handles container decoding, channel mixing, media timestamps,
+inference, and transcript filtering.
 
 ## Reference fixtures
 
-`tests/fixtures` contains little-endian float32 inputs and outputs generated
-by the Python reference using Python 3.11 and the versions in
-`tests/reference-requirements.txt`. The cases use synthetic
-speech and seeded noise and cover source rates from 8 to 48 kHz, partial
-frames, a 600,000-sample denoiser boundary, digital silence, hangover,
-nonfinite input, gating overrides, and bypass. The native test checks the
-output length, gate status, and VAD counters exactly. Every output sample
-is compared with a maximum absolute error of 1e-6 and per-window RMS error
-of 1e-7.
+The fixtures contain little-endian float32 inputs and outputs. The reference
+used Python 3.11 and the dependencies pinned in
+[`tests/reference-requirements.txt`](tests/reference-requirements.txt).
+The cases use synthetic speech and seeded noise to cover source rates from
+8 to 48 kHz, partial frames, a 600,000-sample denoiser boundary, digital
+silence, hangover, nonfinite input, gating overrides, and bypass.
+
+The native test requires an exact match for output length, denoising status,
+and VAD counters. For the waveform, it allows up to 1e-6 absolute error per
+sample and 1e-7 root-mean-square error per window.
 
 The [GitHub Actions workflow](.github/workflows/ci.yml) runs all 16 cases
-on pushes, pull requests, and manual runs. Both Linux jobs use the committed
-reference fixtures. One builds with GCC in Release mode and the other builds
-with Clang and AddressSanitizer.
+on pushes, pull requests, and manual runs. On Linux, it tests a GCC Release
+build and a Clang build with AddressSanitizer.
 
 To regenerate fixtures, supply the path to a compatible Python preprocessing
 module. The native tests run directly against the committed fixtures.
@@ -78,9 +75,7 @@ python3.11 -m venv .venv
 The bundled speech seed was generated with FFmpeg's Flite filter using the
 `slt` voice reading “The next train arrives at seven.”
 
-## License and dependencies
-
-Library and test sources use AGPL-3.0-only. See [LICENSE](LICENSE).
+## Dependencies
 
 - [WebRTC VAD](third_party/webrtcvad/LICENSE) comes from the
   `webrtcvad-wheels` 2.0.14 source distribution. SHA-256
@@ -88,3 +83,19 @@ Library and test sources use AGPL-3.0-only. See [LICENSE](LICENSE).
 - [FFTW3](https://www.fftw.org/) provides the forward and inverse real transforms.
 - The spectral gate follows the [noisereduce reference](https://github.com/timsainb/noisereduce/tree/v3.0.3/noisereduce/spectralgate).
   See its [MIT notice](third_party/noisereduce/LICENSE).
+
+## Copyright and license
+
+Copyright (C) 2026-2027 Plan-B.foundation
+
+Designed and maintained by Denis Roio
+
+`SPDX-License-Identifier: AGPL-3.0-only`
+
+Spectral Speech Gate is free software. You can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License, version 3, as
+published by the Free Software Foundation.
+
+This software is distributed in the hope that it will be useful, but WITHOUT
+ANY WARRANTY, without even the implied warranty of MERCHANTABILITY or FITNESS
+FOR A PARTICULAR PURPOSE. See the [full license text](LICENSE) for details.
