@@ -130,7 +130,7 @@ case "$target" in
         test -f "$stage/lib/spectral_speech_gate.lib"
         ;;
     macos-arm64)
-        lipo -verify_arch arm64 "$stage/lib/libspectral_speech_gate.dylib"
+        lipo "$stage/lib/libspectral_speech_gate.dylib" -verify_arch arm64
         ;;
 esac
 
