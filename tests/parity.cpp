@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-#include "local_ai_audio/preprocessor.hpp"
+#include "spectral_speech_gate/preprocessor.hpp"
 
 #include <algorithm>
 #include <array>
@@ -15,7 +15,7 @@
 namespace {
 
 namespace fs = std::filesystem;
-using namespace local_ai_audio;
+using namespace spectral_speech_gate;
 
 std::vector<float> read_floats(const fs::path& path) {
     std::ifstream input(path, std::ios::binary);

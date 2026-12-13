@@ -1,0 +1,45 @@
+name: Audio parity
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  parity:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: GCC Release
+            cc: gcc
+            cxx: g++
+            build_type: Release
+            compiler_flags: ""
+          - name: Clang AddressSanitizer
+            cc: clang
+            cxx: clang++
+            build_type: Debug
+            compiler_flags: "-fsanitize=address -fno-omit-frame-pointer"
+    env:
+      CC: ${{ matrix.cc }}
+      CXX: ${{ matrix.cxx }}
+      CFLAGS: ${{ matrix.compiler_flags }}
+      CXXFLAGS: ${{ matrix.compiler_flags }}
+      BUILD_TYPE: ${{ matrix.build_type }}
+    steps:
+      - name: Check out source and reference fixtures
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Configure
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE="$BUILD_TYPE" -DBUILD_TESTING=ON
+      - name: Build
+        run: cmake --build build --parallel
+      - name: Compare all fixtures with the Python reference
+        run: ctest --test-dir build --no-tests=error --verbose

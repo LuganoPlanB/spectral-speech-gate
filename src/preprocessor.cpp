@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-#include "local_ai_audio/preprocessor.hpp"
+#include "spectral_speech_gate/preprocessor.hpp"
 
 #include "spectral_gate.hpp"
 #include "webrtc/common_audio/vad/include/webrtc_vad.h"
@@ -10,7 +10,7 @@
 #include <cstdint>
 #include <stdexcept>
 
-namespace local_ai_audio {
+namespace spectral_speech_gate {
 namespace {
 
 constexpr int frame_ms = 30;
@@ -171,4 +171,4 @@ WindowResult Preprocessor::process(std::span<const float> mono, int sample_rate)
     return result;
 }
 
-} // namespace local_ai_audio
+} // namespace spectral_speech_gate

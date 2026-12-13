@@ -6,7 +6,7 @@
 #include <span>
 #include <vector>
 
-namespace local_ai_audio {
+namespace spectral_speech_gate {
 
 inline constexpr int target_sample_rate = 16000;
 
@@ -52,4 +52,4 @@ private:
     std::unique_ptr<Vad> vad_;
 };
 
-} // namespace local_ai_audio
+} // namespace spectral_speech_gate

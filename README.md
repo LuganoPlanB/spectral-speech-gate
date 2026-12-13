@@ -1,4 +1,4 @@
-# local-ai-audio
+# Spectral Speech Gate
 
 A standalone C++20 library for the audio preprocessing in `local-ai-transcribe`.
 It accepts decoded mono float samples at the source rate and returns mono float
@@ -28,14 +28,14 @@ ctest --test-dir build -C Release --output-on-failure
 ```
 
 In another CMake project, add this directory with `add_subdirectory()` and
-link `local_ai_audio::local_ai_audio`. Set `BUILD_TESTING=OFF` for a library-only
-build.
+link `spectral_speech_gate::spectral_speech_gate`. Set `BUILD_TESTING=OFF`
+for a library-only build.
 
 ```cpp
-#include <local_ai_audio/preprocessor.hpp>
+#include <spectral_speech_gate/preprocessor.hpp>
 
 void process_decoded_audio(std::span<const float> mono, int rate,
-                           local_ai_audio::Preprocessor& processor) {
+                           spectral_speech_gate::Preprocessor& processor) {
     auto result = processor.process(mono, rate);
     // result.audio is the waveform to pass to the 16 kHz transcription stage.
     // An empty result.audio means this window was skipped.
@@ -59,6 +59,11 @@ nonfinite input, gating overrides, and bypass. The native test checks the
 output length, gate status, and VAD counters exactly. Every output sample
 is compared with a maximum absolute error of 1e-6 and per-window RMS error
 of 1e-7.
+
+The [GitHub Actions workflow](.github/workflows/ci.yml) runs all 16 cases
+on pushes, pull requests, and manual runs. Both Linux jobs use the committed
+reference fixtures. One builds with GCC in Release mode and the other builds
+with Clang and AddressSanitizer.
 
 To regenerate fixtures, use the reference revision in a sibling checkout.
 Python is used for regeneration and is unnecessary for running the tests.

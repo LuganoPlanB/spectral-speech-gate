@@ -13,7 +13,7 @@
 #include <numbers>
 #include <stdexcept>
 
-namespace local_ai_audio::detail {
+namespace spectral_speech_gate::detail {
 namespace {
 
 constexpr std::size_t fft_size = 1024;
@@ -173,4 +173,4 @@ std::optional<std::vector<float>> spectral_gate(std::span<const float> audio, in
     return output;
 }
 
-} // namespace local_ai_audio::detail
+} // namespace spectral_speech_gate::detail

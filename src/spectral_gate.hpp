@@ -5,9 +5,9 @@
 #include <span>
 #include <vector>
 
-namespace local_ai_audio::detail {
+namespace spectral_speech_gate::detail {
 
 // Empty optional signals a numerical failure. The caller bypasses the gate.
 std::optional<std::vector<float>> spectral_gate(std::span<const float> audio, int rate);
 
-} // namespace local_ai_audio::detail
+} // namespace spectral_speech_gate::detail
