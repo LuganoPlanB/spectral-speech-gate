@@ -43,8 +43,8 @@ verify_sha256 "$work/$fftw_archive" "$fftw_sha"
 tar -xf "$work/$fftw_archive" -C "$work"
 
 generator=(-G Ninja)
-toolchain=()
-library_options=()
+toolchain=(-DCMAKE_BUILD_TYPE=Release)
+library_options=(-DBUILD_TESTING=ON)
 shared=OFF
 case "$target" in
     linux-*-musl)
@@ -92,7 +92,7 @@ case "$target" in
 esac
 
 cmake -S "$work/fftw-$fftw_version" -B "$work/fftw-build" \
-    "${generator[@]}" "${toolchain[@]}" -DCMAKE_BUILD_TYPE=Release \
+    "${generator[@]}" "${toolchain[@]}" \
     -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
     -DCMAKE_INSTALL_LIBDIR=lib "-DCMAKE_INSTALL_PREFIX=$dependency_prefix" \
     -DBUILD_SHARED_LIBS=OFF -DBUILD_TESTS=OFF -DDISABLE_FORTRAN=ON
@@ -100,8 +100,8 @@ cmake --build "$work/fftw-build" --config Release --parallel "$jobs"
 cmake --install "$work/fftw-build" --config Release
 
 cmake -S . -B "$work/ssg-build" "${generator[@]}" "${toolchain[@]}" \
-    "${library_options[@]}" -DCMAKE_BUILD_TYPE=Release "-DSSG_VERSION=$version" \
-    "-DBUILD_SHARED_LIBS=$shared" -DBUILD_TESTING=ON -DCMAKE_INSTALL_LIBDIR=lib \
+    "${library_options[@]}" "-DSSG_VERSION=$version" \
+    "-DBUILD_SHARED_LIBS=$shared" -DCMAKE_INSTALL_LIBDIR=lib \
     "-DFFTW3_DIR=$dependency_prefix/lib/cmake/fftw3"
 cmake --build "$work/ssg-build" --config Release --parallel "$jobs"
 ctest --test-dir "$work/ssg-build" -C Release --no-tests=error --verbose
