@@ -18,8 +18,10 @@ keeping sample sanitation and resampling.
 
 ## Build and test
 
-The C and C++ sources for runtime dependencies are bundled. A C and C++20
-toolchain and CMake 3.20+ are sufficient.
+Build with a C and C++20 toolchain, CMake 3.20+, and the double-precision
+FFTW3 development files. CMake can discover FFTW3 through its CMake package
+or `pkg-config`. On Debian and Ubuntu, install them with
+`sudo apt-get install libfftw3-dev pkg-config`.
 
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
@@ -83,7 +85,6 @@ Library and test sources use AGPL-3.0-only. See [LICENSE](LICENSE).
 - [WebRTC VAD](third_party/webrtcvad/LICENSE) comes from the
   `webrtcvad-wheels` 2.0.14 source distribution. SHA-256
   `5f59c8e291c6ef102d9f39532982fbf26a52ce2de6328382e2654b0960fea397`.
-- [PocketFFT](third_party/pocketfft/LICENSE.md) is the upstream C++ header
-  at commit `2b80f5e8f323e5c5f5aa8f4f579265d9c364728d`.
+- [FFTW3](https://www.fftw.org/) provides the forward and inverse real transforms.
 - The spectral gate follows the [noisereduce reference](https://github.com/timsainb/noisereduce/tree/v3.0.3/noisereduce/spectralgate).
   See its [MIT notice](third_party/noisereduce/LICENSE).

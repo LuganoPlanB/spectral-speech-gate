@@ -2,16 +2,17 @@
 // Native implementation of the nonstationary gate in noisereduce 3.0.3.
 #include "spectral_gate.hpp"
 
-#define POCKETFFT_CACHE_SIZE 4
-#define POCKETFFT_NO_MULTITHREADING
-#include "pocketfft_hdronly.h"
+#include <fftw3.h>
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <complex>
+#include <memory>
+#include <mutex>
 #include <numbers>
 #include <stdexcept>
+#include <type_traits>
 
 namespace spectral_speech_gate::detail {
 namespace {
@@ -24,9 +25,55 @@ constexpr std::size_t chunk_size = 600000;
 using Spectrum = std::array<std::complex<double>, bins>;
 using FftWindow = std::array<double, fft_size>;
 
-const pocketfft::shape_t fft_shape{fft_size};
-const pocketfft::stride_t real_stride{sizeof(double)};
-const pocketfft::stride_t complex_stride{sizeof(std::complex<double>)};
+// FFTW execution can run in parallel, but planning and destruction cannot.
+std::mutex fftw_planner_mutex;
+
+struct DestroyPlan {
+    void operator()(fftw_plan plan) const noexcept {
+        std::lock_guard lock(fftw_planner_mutex);
+        fftw_destroy_plan(plan);
+    }
+};
+
+class RealFft {
+public:
+    RealFft() {
+        std::lock_guard lock(fftw_planner_mutex);
+        forward_.reset(fftw_plan_dft_r2c_1d(fft_size, samples.data(), bins_.data(), FFTW_ESTIMATE));
+        inverse_.reset(fftw_plan_dft_c2r_1d(fft_size, bins_.data(), samples.data(), FFTW_ESTIMATE));
+        if (!forward_ || !inverse_) {
+            throw std::runtime_error("Could not create FFTW3 plans for the spectral gate");
+        }
+    }
+
+    // Both plans refer to buffers owned by this object.
+    RealFft(const RealFft&) = delete;
+    RealFft& operator=(const RealFft&) = delete;
+
+    void forward(Spectrum& spectrum) {
+        fftw_execute(forward_.get());
+        for (std::size_t bin = 0; bin < bins; ++bin) {
+            // SciPy's STFT scales by the inverse of the Hann window sum.
+            spectrum[bin] = std::complex{bins_[bin][0], bins_[bin][1]} * (2.0 / fft_size);
+        }
+    }
+
+    void inverse(const Spectrum& spectrum, std::span<const double> mask) {
+        for (std::size_t bin = 0; bin < bins; ++bin) {
+            bins_[bin][0] = spectrum[bin].real() * mask[bin];
+            bins_[bin][1] = spectrum[bin].imag() * mask[bin];
+        }
+        fftw_execute(inverse_.get());
+    }
+
+    alignas(64) FftWindow samples{};
+
+private:
+    using Plan = std::unique_ptr<std::remove_pointer_t<fftw_plan>, DestroyPlan>;
+    alignas(64) std::array<fftw_complex, bins> bins_{};
+    Plan forward_;
+    Plan inverse_;
+};
 
 const FftWindow hann = [] {
     FftWindow window{};
@@ -36,21 +83,19 @@ const FftWindow hann = [] {
     return window;
 }();
 
-std::vector<Spectrum> stft(std::span<const double> padded) {
+std::vector<Spectrum> stft(std::span<const double> padded, RealFft& fft) {
     // scipy.signal.stft adds half an FFT window of zeros on either end.
     // With padded=False it takes only complete FFT frames.
     std::vector<Spectrum> spectra(padded.size() / hop + 1);
-    FftWindow windowed{};
     for (std::size_t frame = 0; frame < spectra.size(); ++frame) {
         const auto first = static_cast<std::ptrdiff_t>(frame * hop) -
                            static_cast<std::ptrdiff_t>(fft_size / 2);
         for (std::size_t i = 0; i < fft_size; ++i) {
             const auto index = first + static_cast<std::ptrdiff_t>(i);
-            windowed[i] = index >= 0 && static_cast<std::size_t>(index) < padded.size()
-                              ? padded[index] * hann[i] : 0.0;
+            fft.samples[i] = index >= 0 && static_cast<std::size_t>(index) < padded.size()
+                                 ? padded[index] * hann[i] : 0.0;
         }
-        pocketfft::r2c(fft_shape, real_stride, complex_stride, 0, true,
-                       windowed.data(), spectra[frame].data(), 2.0 / fft_size);
+        fft.forward(spectra[frame]);
     }
     return spectra;
 }
@@ -104,20 +149,16 @@ void smooth_axis(std::span<const double> input, std::span<double> output,
     }
 }
 
-bool reconstruct(std::span<Spectrum> spectra, std::span<const double> mask,
-                 std::span<float> output) {
-    FftWindow inverse{};
+bool reconstruct(std::span<const Spectrum> spectra, std::span<const double> mask,
+                 std::span<float> output, RealFft& fft) {
     const auto length = (spectra.size() - 1) * hop + fft_size;
     std::vector<double> signal(length), normalization(length);
     for (std::size_t frame = 0; frame < spectra.size(); ++frame) {
-        for (std::size_t bin = 0; bin < bins; ++bin) {
-            spectra[frame][bin] *= mask[frame * bins + bin];
-        }
-        pocketfft::c2r(fft_shape, complex_stride, real_stride, 0, false,
-                       spectra[frame].data(), inverse.data(), 0.5);
+        fft.inverse(spectra[frame], mask.subspan(frame * bins, bins));
         for (std::size_t i = 0; i < fft_size; ++i) {
             const auto at = frame * hop + i;
-            signal[at] += inverse[i] * hann[i];
+            // The unnormalized inverse needs the Hann sum divided by FFT size.
+            signal[at] += (fft.samples[i] * 0.5) * hann[i];
             normalization[at] += hann[i] * hann[i];
         }
     }
@@ -145,6 +186,7 @@ std::optional<std::vector<float>> spectral_gate(std::span<const float> audio, in
     const double coefficient = (std::sqrt(1.0 + 4.0 * squared) - 1.0) / (2.0 * squared);
 
     std::vector<float> output(audio.size());
+    RealFft fft;
     const auto core_size = std::min(chunk_size, audio.size());
     for (std::size_t start = 0; start < audio.size(); start += core_size) {
         // For multi-chunk inputs the final chunk is filled out to chunk_size
@@ -155,7 +197,7 @@ std::optional<std::vector<float>> spectral_gate(std::span<const float> audio, in
         const auto end = std::min(audio.size(), start + core_size + padding);
         std::copy(audio.begin() + begin, audio.begin() + end, padded.begin() + padding - prefix);
 
-        auto spectra = stft(padded);
+        const auto spectra = stft(padded, fft);
         std::vector<double> mask(spectra.size() * bins);
         if (!make_mask(spectra, coefficient, mask)) {
             return std::nullopt;
@@ -166,7 +208,7 @@ std::optional<std::vector<float>> spectral_gate(std::span<const float> audio, in
             smooth_axis(filtered, mask, bins, spectra.size(), 1, bins, time_radius);
         }
         const auto size = std::min(core_size, audio.size() - start);
-        if (!reconstruct(spectra, mask, std::span(output).subspan(start, size))) {
+        if (!reconstruct(spectra, mask, std::span(output).subspan(start, size), fft)) {
             return std::nullopt;
         }
     }
