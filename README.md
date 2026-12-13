@@ -95,8 +95,8 @@ The WASI package's `share/spectral_speech_gate` directory contains
 
 The workflow publishes a release on `main` after the test matrix passes.
 The first release is `v0.1.0`. After that, `ietf-tools/semver-action` computes
-the next version from conventional commits. Releases include archive
-checksums and the corresponding FFTW3 source tarball.
+the next version from conventional commits. Releases provide package checksums
+and identify the [exact FFTW source used to build the binaries](https://www.fftw.org/fftw-3.3.10.tar.gz).
 
 ## Dependencies
 

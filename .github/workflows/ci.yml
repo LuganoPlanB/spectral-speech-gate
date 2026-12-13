@@ -201,11 +201,7 @@ jobs:
         run: |
           packages=(spectral-speech-gate-*.tar.gz)
           [[ ${#packages[@]} == 8 ]]
-          curl --fail --silent --show-error --location --retry 3 \
-            https://www.fftw.org/fftw-3.3.10.tar.gz -o fftw-3.3.10.tar.gz
-          printf '%s  %s\n' \
-            56c932549852cddcfafdab3820b0200c7742675be92179e59e6215b340e26467 \
-            fftw-3.3.10.tar.gz | sha256sum --check
-          sha256sum -- "${packages[@]}" fftw-3.3.10.tar.gz > SHA256SUMS.txt
-          gh release create "$RELEASE_TAG" "${packages[@]}" fftw-3.3.10.tar.gz SHA256SUMS.txt \
-            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --generate-notes
+          sha256sum -- "${packages[@]}" > SHA256SUMS.txt
+          gh release create "$RELEASE_TAG" "${packages[@]}" SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --generate-notes \
+            --notes 'These packages use the unmodified [FFTW 3.3.10 source archive](https://www.fftw.org/fftw-3.3.10.tar.gz) from FFTW. SHA-256 `56c932549852cddcfafdab3820b0200c7742675be92179e59e6215b340e26467`.'
