@@ -13,7 +13,7 @@
 #
 # See the LICENSE file for the full license text.
 
-name: Audio parity
+name: Audio parity and release
 
 on:
   push:
@@ -22,6 +22,10 @@ on:
 
 permissions:
   contents: read
+
+concurrency:
+  group: speech-gate-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   parity:
@@ -62,3 +66,144 @@ jobs:
         run: cmake --build build --parallel
       - name: Compare all fixtures with the Python reference
         run: ctest --test-dir build --no-tests=error --verbose
+
+  version:
+    runs-on: ubuntu-24.04
+    outputs:
+      number: ${{ steps.version.outputs.number }}
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Find the most recent version reachable from this commit
+        id: baseline
+        run: |
+          tags=$(git tag --merged "$GITHUB_SHA" --sort=-version:refname)
+          tag=$(grep -m1 -Ex 'v[0-9]+\.[0-9]+\.[0-9]+' <<< "$tags" || true)
+          printf 'tag=%s\n' "$tag" >> "$GITHUB_OUTPUT"
+      - name: Calculate the next version from conventional commits
+        if: github.ref == 'refs/heads/main' && steps.baseline.outputs.tag != ''
+        id: semver
+        uses: ietf-tools/semver-action@46feaa27e7375da0e3d602721e9fb9573598b880 # v1
+        with:
+          token: ${{ github.token }}
+          branch: ${{ github.sha }}
+          fromTag: ${{ steps.baseline.outputs.tag }}
+          noNewCommitBehavior: current
+          noVersionBumpBehavior: current
+      - name: Decide which version to build and publish
+        id: version
+        env:
+          BASE_TAG: ${{ steps.baseline.outputs.tag }}
+          NEXT_TAG: ${{ steps.semver.outputs.next }}
+        run: |
+          version=${BASE_TAG#v}
+          version=${version:-0.1.0}
+          publish_tag=
+          if [[ $GITHUB_REF == refs/heads/main ]]; then
+            if [[ -z $BASE_TAG ]]; then
+              publish_tag="v$version"
+            elif [[ -n $NEXT_TAG && $NEXT_TAG != "$BASE_TAG" ]]; then
+              publish_tag="$NEXT_TAG"
+              version=${NEXT_TAG#v}
+            fi
+          fi
+          printf 'number=%s\ntag=%s\n' "$version" "$publish_tag" >> "$GITHUB_OUTPUT"
+
+  package:
+    name: ${{ matrix.target }}
+    needs: version
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: linux-x86_64-musl
+            os: ubuntu-24.04
+            musl_arch: x86_64
+          - target: linux-arm_64-musl
+            os: ubuntu-24.04
+            musl_arch: arm_64
+          - target: linux-arm_hf-musl
+            os: ubuntu-24.04
+            musl_arch: arm_hf
+          - target: linux-riscv_64-musl
+            os: ubuntu-24.04
+            musl_arch: riscv_64
+          - target: wasi-wasm32
+            os: ubuntu-24.04
+          - target: windows-x64
+            os: windows-2025
+          - target: windows-arm64
+            os: windows-11-arm
+          - target: macos-arm64
+            os: macos-15
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Install the pinned musl toolchain
+        if: matrix.musl_arch != ''
+        id: musl
+        uses: dyne/musl-action@abc4ba007dfe8305b78ca772445db4418090e64f
+        with:
+          target_arch: ${{ matrix.musl_arch }}
+          version: v4.0.0
+      - name: Install QEMU for cross-target tests
+        if: matrix.musl_arch != '' && matrix.musl_arch != 'x86_64'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-user
+      - name: Install Node.js for the WASI fixture tests
+        if: matrix.target == 'wasi-wasm32'
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Build, test, and package the library
+        shell: bash
+        env:
+          SSG_TARGET: ${{ matrix.target }}
+          SSG_VERSION: ${{ needs.version.outputs.number }}
+          CC: ${{ steps.musl.outputs.CC }}
+          CXX: ${{ steps.musl.outputs.CXX }}
+        run: bash .github/scripts/package.sh
+      - name: Upload the tested package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package-${{ matrix.target }}
+          path: build-release/dist/*.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+
+  release:
+    needs: [parity, version, package]
+    if: github.ref == 'refs/heads/main' && needs.version.outputs.tag != ''
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Download all tested packages
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: package-*
+          path: dist
+          merge-multiple: true
+      - name: Publish the release and checksums
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.version.outputs.tag }}
+        run: |
+          packages=(spectral-speech-gate-*.tar.gz)
+          [[ ${#packages[@]} == 8 ]]
+          curl --fail --silent --show-error --location --retry 3 \
+            https://www.fftw.org/fftw-3.3.10.tar.gz -o fftw-3.3.10.tar.gz
+          printf '%s  %s\n' \
+            56c932549852cddcfafdab3820b0200c7742675be92179e59e6215b340e26467 \
+            fftw-3.3.10.tar.gz | sha256sum --check
+          sha256sum -- "${packages[@]}" fftw-3.3.10.tar.gz > SHA256SUMS.txt
+          gh release create "$RELEASE_TAG" "${packages[@]}" fftw-3.3.10.tar.gz SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --generate-notes

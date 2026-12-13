@@ -23,7 +23,9 @@
 #include <cmath>
 #include <complex>
 #include <memory>
+#ifndef __wasi__
 #include <mutex>
+#endif
 #include <numbers>
 #include <stdexcept>
 #include <type_traits>
@@ -40,11 +42,15 @@ using Spectrum = std::array<std::complex<double>, bins>;
 using FftWindow = std::array<double, fft_size>;
 
 // FFTW execution can run in parallel, but planning and destruction cannot.
+#ifndef __wasi__
 std::mutex fftw_planner_mutex;
+#endif
 
 struct DestroyPlan {
     void operator()(fftw_plan plan) const noexcept {
+#ifndef __wasi__
         std::lock_guard lock(fftw_planner_mutex);
+#endif
         fftw_destroy_plan(plan);
     }
 };
@@ -52,7 +58,9 @@ struct DestroyPlan {
 class RealFft {
 public:
     RealFft() {
+#ifndef __wasi__
         std::lock_guard lock(fftw_planner_mutex);
+#endif
         forward_.reset(fftw_plan_dft_r2c_1d(fft_size, samples.data(), bins_.data(), FFTW_ESTIMATE));
         inverse_.reset(fftw_plan_dft_c2r_1d(fft_size, bins_.data(), samples.data(), FFTW_ESTIMATE));
         if (!forward_ || !inverse_) {

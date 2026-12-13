@@ -60,8 +60,8 @@ and VAD counters. For the waveform, it allows up to 1e-6 absolute error per
 sample and 1e-7 root-mean-square error per window.
 
 The [GitHub Actions workflow](.github/workflows/ci.yml) runs all 16 cases
-on pushes, pull requests, and manual runs. On Linux, it tests a GCC Release
-build and a Clang build with AddressSanitizer.
+on pushes, pull requests, and manual runs. It tests a GCC Release build, a
+Clang build with AddressSanitizer, and each release target.
 
 To regenerate fixtures, supply the path to a compatible Python preprocessing
 module. The native tests run directly against the committed fixtures.
@@ -74,6 +74,29 @@ python3.11 -m venv .venv
 
 The bundled speech seed was generated with FFmpeg's Flite filter using the
 `slt` voice reading “The next train arrives at seven.”
+
+## Release packages
+
+| Platform | Package |
+|---|---|
+| Linux x86_64, ARM64, ARM hard-float, and RISC-V 64 | Static musl archives built with `dyne/musl-action` |
+| WASI Preview 1, wasm32 | Static archives built with WASI SDK 35, plus a runnable fixture test module |
+| Windows x64 and ARM64 | MSVC-built DLL and import library |
+| macOS ARM64 | Native dylib |
+
+Each package includes the C++ header. Link against `spectral_speech_gate` and,
+for the static packages, link the included `fftw3` archive after it. Use a
+compatible C++ toolchain for the package's platform. On Linux, use the matching
+musl toolchain and pass `-static -pthread -lm` when linking an executable. On
+WASI, use the single-threaded Preview 1 SDK with `-fwasm-exceptions -lunwind`.
+The WASI package's `share/spectral_speech_gate` directory contains
+`run-wasi.mjs`, `audio_parity.wasm`, and `fixtures`. Run
+`node run-wasi.mjs audio_parity.wasm fixtures` there to check the package.
+
+The workflow publishes a release on `main` after the test matrix passes.
+The first release is `v0.1.0`. After that, `ietf-tools/semver-action` computes
+the next version from conventional commits. Releases include archive
+checksums and the corresponding FFTW3 source tarball.
 
 ## Dependencies
 

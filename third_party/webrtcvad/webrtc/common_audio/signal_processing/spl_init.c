@@ -131,6 +131,18 @@ static void once(void (*func)(void)) {
   LeaveCriticalSection(&lock);
 }
 
+#elif defined(__wasi__)
+
+/* The wasm32-wasip1 build uses the single-threaded WASI SDK. */
+static void once(void (*func)(void)) {
+  static int done = 0;
+  if (!done) {
+    func();
+    done = 1;
+  }
+}
+
+#else
 /* There's no fallback version as an #else block here to ensure thread safety.
  * In case of neither pthread for WEBRTC_POSIX nor _WIN32 is present, build
  * system should pick it up.
